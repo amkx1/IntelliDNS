@@ -1,0 +1,35 @@
+{
+    "example.com": {
+        "trust": 36,
+        "history": [
+            "good",
+            "mismatch"
+        ]
+    },
+    "randomabcxyz123.com": {
+        "trust": 41,
+        "history": [
+            "good"
+        ]
+    },
+    "1.0.0.127.in-addr.arpa": {
+        "trust": 42,
+        "history": [
+            "good"
+        ]
+    },
+    "google.com.gitam.edu": {
+        "trust": 34,
+        "history": [
+            "good",
+            "good"
+        ]
+    },
+    "google.com": {
+        "trust": 54,
+        "history": [
+            "good",
+            "good"
+        ]
+    }
+}
