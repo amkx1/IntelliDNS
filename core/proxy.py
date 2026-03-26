@@ -1,89 +1,88 @@
-# core/proxy.py
-
 import socket
 from detection.detector import analyze
 from trust.trust import update_trust
 
-# Public DNS servers
-DNS_SERVERS = ["8.8.8.8", "1.1.1.1"]
-
-
-# 🔹 Send DNS request to upstream server
-def query_dns(data, server):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.settimeout(2)
-    sock.sendto(data, (server, 53))
-    response, _ = sock.recvfrom(512)
-    sock.close()
-    return response
+PORT = 53  # run as admin if needed
 
 
 # 🔹 Extract domain from DNS query
 def extract_domain(data):
     domain = ""
-    i = 12  # DNS header is 12 bytes
+    i = 12
     length = data[i]
 
     while length != 0:
-        domain += data[i+1:i+1+length].decode(errors="ignore") + "."
+        domain += data[i + 1:i + 1 + length].decode(errors="ignore") + "."
         i += length + 1
         length = data[i]
 
-    return domain[:-1]  # remove last dot
+    return domain[:-1]
 
 
-# 🔹 Extract IP from DNS response (basic method)
-def extract_ip(response):
+# 🔹 Clean domain
+def clean_domain(domain):
+    if ".gitam.edu" in domain:
+        domain = domain.split(".gitam.edu")[0]
+    return domain
+
+
+# 🔹 Resolve using system DNS
+def resolve_domain(domain):
     try:
-        return ".".join(str(b) for b in response[-4:])
-    except:
-        return "0.0.0.0"
+        return socket.gethostbyname(domain)
+    except Exception as e:
+        print(f"⚠️ DNS Error: {e}")
+        return None
 
 
-# 🔥 START DNS SERVER
+# 🔹 Start server
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-sock.bind(("0.0.0.0", 53))
+sock.bind(("0.0.0.0", PORT))
 
-print("🚀 DNS Zero-Trust Proxy Running on port 53...")
+print(f"🚀 DNS Zero-Trust Proxy Running on port {PORT}...")
 
 while True:
     try:
         data, addr = sock.recvfrom(512)
 
-        # 🔹 Get domain
         domain = extract_domain(data)
+        domain = clean_domain(domain)
+
+        if "in-addr.arpa" in domain:
+            continue
+
         print(f"\n📡 Query: {domain}")
 
+        ip = resolve_domain(domain)
+
         responses = []
-
-        # 🔹 Query multiple DNS servers
-        for server in DNS_SERVERS:
-            try:
-                resp = query_dns(data, server)
-                ip = extract_ip(resp)
-
-                responses.append({
-                    "resolver": server,
-                    "ip": ip
-                })
-
-            except Exception as e:
-                print(f"⚠️ Error querying {server}: {e}")
+        if ip:
+            responses.append({"resolver": "system", "ip": ip})
 
         print("🌐 Responses:", responses)
 
-        # 🔹 Run detection (Person 2)
-        detection_result = analyze(domain, responses)
+        # 🔹 Detection
+        detection_result = analyze(domain)
         print("🔍 Detection:", detection_result)
 
-        # 🔹 Update trust (Person 3 — YOUR PART)
-        trust_score = update_trust(domain, detection_result)
+        # 🔹 Safety check
+        if isinstance(detection_result, dict):
+            is_malicious = detection_result.get("status") != "good"
+        else:
+            print("⚠️ Detector error — fallback safe")
+            is_malicious = False
+
+        # 🔹 Trust update
+        trust_score = update_trust(domain, is_malicious)
         print("🧠 Trust Score:", trust_score)
 
-        # 🔹 Send response back (choose first valid)
-        if responses:
-            final_response = query_dns(data, DNS_SERVERS[0])
-            sock.sendto(final_response, addr)
+        # 🔹 Blocking
+        if is_malicious:
+            print("🚫 BLOCKED:", domain)
+            continue
+
+        # 🔹 Send dummy response (for demo)
+        sock.sendto(data, addr)
 
     except Exception as e:
         print("❌ Error:", e)

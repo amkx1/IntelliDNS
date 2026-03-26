@@ -1,6 +1,4 @@
-# detection/detector.py
-
-def analyze(domain, responses):
+def analyze(domain):
     result = {
         "status": "good",
         "risk": 0,
@@ -8,14 +6,15 @@ def analyze(domain, responses):
         "ttl_issue": False
     }
 
-    # 🔴 1. DNS Mismatch (Poisoning detection)
-    ips = [r["ip"] for r in responses]
-    if len(set(ips)) > 1:
-        result["status"] = "mismatch"
-        result["risk"] = 80
-
-    # 🟡 2. DGA Detection (random-looking domain)
-    if len(domain) > 15:
+    # simple heuristic rules
+    if len(domain) > 25:
+        result["risk"] += 1
         result["dga"] = True
+
+    if any(char.isdigit() for char in domain):
+        result["risk"] += 1
+
+    if result["risk"] > 1:
+        result["status"] = "suspicious"
 
     return result
